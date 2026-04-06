@@ -41,8 +41,20 @@ router.post('/search-questions', async (req, res) => {
       interview_type: searchType,
     });
   } catch (err) {
-    console.error(err);
-    return res.status(500).json({ error: 'Search failed.' });
+    console.error('[search-questions] failed:', err.code || 'UNKNOWN', err.message);
+
+    if (err.code === 'FIRECRAWL_QUOTA_EXCEEDED') {
+      return res.status(402).json({
+        error: 'Firecrawl quota exceeded. Add credits or use a different key, then retry.',
+        provider_message: err.message,
+      });
+    }
+
+    if (err.code === 'FIRECRAWL_KEY_MISSING') {
+      return res.status(500).json({ error: err.message });
+    }
+
+    return res.status(err.status || 500).json({ error: err.message || 'Search failed.' });
   }
 });
 
@@ -59,8 +71,20 @@ router.post('/search-followup', async (req, res) => {
     const content = await searchFollowup({ topic, userAnswerSummary: user_answer_summary });
     return res.json({ model_answers: content || 'No additional context found.' });
   } catch (err) {
-    console.error(err);
-    return res.status(500).json({ error: 'Followup search failed.' });
+    console.error('[search-followup] failed:', err.code || 'UNKNOWN', err.message);
+
+    if (err.code === 'FIRECRAWL_QUOTA_EXCEEDED') {
+      return res.status(402).json({
+        error: 'Firecrawl quota exceeded. Add credits or use a different key, then retry.',
+        provider_message: err.message,
+      });
+    }
+
+    if (err.code === 'FIRECRAWL_KEY_MISSING') {
+      return res.status(500).json({ error: err.message });
+    }
+
+    return res.status(err.status || 500).json({ error: err.message || 'Followup search failed.' });
   }
 });
 

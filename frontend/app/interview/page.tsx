@@ -1,9 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState, useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
-const AGENT_ID = 'agent_2601kmmr9sahe9vvrya2jngw2j32';
+const AGENT_ID = process.env.NEXT_PUBLIC_ELEVENLABS_AGENT_ID;
 
 const TIPS = [
   'Speak clearly — this is voice-first',
@@ -127,6 +127,7 @@ function Walkthrough({ onDone }: { onDone: () => void }) {
 export default function InterviewPage() {
   const [isConnected, setIsConnected] = useState(false);
   const [showWalkthrough, setShowWalkthrough] = useState(false);
+  const [agentConfigured, setAgentConfigured] = useState(true);
 
   useEffect(() => {
     // Show walkthrough only on first visit
@@ -140,6 +141,11 @@ export default function InterviewPage() {
   }, []);
 
   useEffect(() => {
+    if (!AGENT_ID) {
+      setAgentConfigured(false);
+      return;
+    }
+
     const script = document.createElement('script');
     script.src = 'https://elevenlabs.io/convai-widget/index.js';
     script.async = true;
@@ -164,6 +170,8 @@ export default function InterviewPage() {
   }, []);
 
   const handleMicClick = useCallback(() => {
+    if (!agentConfigured) return;
+
     const widget = document.querySelector('elevenlabs-convai');
     if (!widget?.shadowRoot) return;
 
@@ -196,7 +204,7 @@ export default function InterviewPage() {
         }, 400);
       }
     }
-  }, [isConnected]);
+  }, [agentConfigured, isConnected]);
 
   return (
     <main className="min-h-screen bg-[#080808] flex flex-col md:flex-row">
@@ -205,12 +213,14 @@ export default function InterviewPage() {
       {showWalkthrough && <Walkthrough onDone={dismissWalkthrough} />}
 
       {/* ElevenLabs widget — rendered but fully invisible */}
-      <div
-        aria-hidden="true"
-        dangerouslySetInnerHTML={{
-          __html: `<elevenlabs-convai agent-id="${AGENT_ID}"></elevenlabs-convai>`,
-        }}
-      />
+      {AGENT_ID && (
+        <div
+          aria-hidden="true"
+          dangerouslySetInnerHTML={{
+            __html: `<elevenlabs-convai agent-id="${AGENT_ID}"></elevenlabs-convai>`,
+          }}
+        />
+      )}
 
       {/* ── LEFT PANEL ── */}
       <div className="md:w-1/2 flex flex-col p-8 md:p-12 border-b md:border-b-0 md:border-r border-[#1E1E1E]">
@@ -253,7 +263,9 @@ export default function InterviewPage() {
           </h1>
 
           <p className="text-[#6B6B6B] text-sm leading-relaxed mb-10 max-w-sm font-light">
-            {isConnected
+            {!agentConfigured
+              ? 'Set NEXT_PUBLIC_ELEVENLABS_AGENT_ID in frontend/.env.local and restart the frontend server.'
+              : isConnected
               ? 'The interviewer is listening. Answer clearly and completely — it will push back on weak answers.'
               : "Click the mic to start. Tell the interviewer what you're preparing for — company, role, and level. It will search the web for real questions, then grill you one by one."}
           </p>
