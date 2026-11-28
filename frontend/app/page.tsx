@@ -215,7 +215,7 @@ export default function Home() {
             <span className="group-hover:translate-x-1 transition-transform inline-block">→</span>
           </Link>
           <p className="text-[10px] font-mono text-[#2A2A2A] block uppercase tracking-widest">
-            Powered by ElevenLabs Voice AI · Firecrawl Web Search
+            Powered by OpenRouter LLMs · Browser Speech · Firecrawl Web Search
           </p>
         </div>
       </section>

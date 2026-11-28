@@ -21,7 +21,7 @@ export default function SessionInfo({ status = 'ready' }: SessionInfoProps) {
       <div className="space-y-2">
         <div className="flex justify-between">
           <span className="text-xs font-mono text-[#6B6B6B]">Voice Engine</span>
-          <span className="text-xs font-mono text-[#F0EDE8]">ElevenLabs</span>
+          <span className="text-xs font-mono text-[#F0EDE8]">Browser Speech</span>
         </div>
         <div className="flex justify-between">
           <span className="text-xs font-mono text-[#6B6B6B]">Question Source</span>

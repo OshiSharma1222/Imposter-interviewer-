@@ -3,18 +3,22 @@
 AI voice interview practice that uses live web data instead of static question banks.
 
 It combines:
-- ElevenLabs Conversational AI (voice interviewer)
-- Firecrawl search (real interview reports from community platforms)
+- OpenRouter LLM (the interviewer brain, any OpenRouter model, default `openai/gpt-4o-mini`)
+- Browser Web Speech API (speech-to-text for your answers, text-to-speech for the interviewer)
+- Firecrawl search, optional (real interview reports from community platforms, exposed to the LLM as tools)
 - Next.js frontend (landing + interview UI)
-- Express backend (search orchestration + normalization)
+- Express backend (OpenRouter chat orchestration + search normalization)
 
 ## What This App Does
 
-- You start a voice interview session in the browser.
-- The ElevenLabs agent asks for company/role context.
-- The agent can call backend tools (search endpoints) to gather real interview threads.
-- The backend queries Firecrawl across multiple sources (Glassdoor, Reddit, Blind, Quora, etc.).
-- Results are cleaned, deduplicated, and returned as concise context for the live interview.
+- You start a voice interview session in the browser (Chrome or Edge recommended for speech recognition).
+- The interviewer, an OpenRouter model called through the backend, asks for company, role and level.
+- If `FIRECRAWL_API_KEY` is set, the model calls a `search_questions` tool that queries Firecrawl across Glassdoor, Reddit, Blind, Quora, etc. Without it, the model uses its own knowledge.
+- Your spoken answer is transcribed in the browser, sent after ~2.5s of silence, and the reply is read aloud.
+- You can also type answers at any time.
+- Answers are recorded in the browser and transcribed by an audio model on OpenRouter (default `google/gemini-2.5-flash`), with the role and the last question as context so technical terms come out right. If the account has no audio credit, it falls back to the browser recognizer automatically.
+- End-of-answer detection uses the real mic volume: it waits ~1.8s of silence, longer while the answer is still short or ends on "and", "so", "um". You can switch to "Tap when done" (Space).
+- Before starting you pick company, role, level, interview type and toughness; ending the session produces a scorecard with per-question feedback and a downloadable transcript.
 
 ## Tech Stack
 
@@ -22,7 +26,7 @@ It combines:
 - Next.js 14 (App Router)
 - React 18 + TypeScript
 - Tailwind CSS
-- ElevenLabs ConvAI Widget
+- Web Speech API (SpeechRecognition + speechSynthesis)
 
 ### Backend
 - Node.js + Express
@@ -31,8 +35,8 @@ It combines:
 - dotenv + cors
 
 ### Integrations
-- Firecrawl Search API
-- ElevenLabs Conversational AI
+- OpenRouter Chat Completions API (with tool calling)
+- Firecrawl Search API (optional)
 
 ## Repository Structure
 
@@ -41,10 +45,12 @@ It combines:
 ├─ backend/
 │  ├─ src/
 │  │  ├─ index.js
-│  │  ├─ lib/firecrawl.js
+│  │  ├─ lib/
+│  │  │  ├─ firecrawl.js
+│  │  │  └─ openrouter.js
 │  │  └─ routes/
 │  │     ├─ search.js
-│  │     └─ elevenlabs.js
+│  │     └─ interview.js
 │  └─ package.json
 ├─ frontend/
 │  ├─ app/
@@ -52,7 +58,7 @@ It combines:
 │  │  ├─ layout.tsx
 │  │  └─ interview/page.tsx
 │  ├─ components/
-│  ├─ public/worklets/
+│  ├─ lib/use-voice-interview.ts
 │  └─ package.json
 ├─ package.json
 ├─ railway.json
@@ -65,14 +71,16 @@ It combines:
 
 ```mermaid
 graph TD
-    U[User Browser] --> FE[Next.js Frontend]
-    FE --> EL[ElevenLabs ConvAI Widget]
-    EL --> AG[ElevenLabs Agent]
-    AG -->|Tool/Webhook Call| BE[Express Backend]
-    BE --> FC[Firecrawl API]
+    U[User Browser] -->|mic| SR[Web Speech: SpeechRecognition]
+    SR --> FE[Next.js Frontend]
+    FE -->|POST /api/interview/chat| BE[Express Backend]
+    BE --> OR[OpenRouter LLM]
+    OR -->|tool call| BE
+    BE --> FC[Firecrawl API, optional]
     FC --> WEB[Web Sources\nGlassdoor, Reddit, Blind, Quora, etc.]
-    BE -->|Normalized Results| AG
-    AG -->|Voice Interview + Followups| U
+    BE -->|reply text| FE
+    FE --> TTS[Web Speech: speechSynthesis]
+    TTS -->|speaker| U
 ```
 
 ### 2) Backend Internal Architecture
@@ -94,30 +102,28 @@ graph LR
 ```mermaid
 sequenceDiagram
     participant User
-    participant Frontend as Next.js UI
-    participant Widget as ElevenLabs Widget
-    participant Agent as ElevenLabs Agent
+    participant Frontend as Next.js UI (Web Speech)
     participant Backend as Express API
-    participant Firecrawl as Firecrawl
+    participant LLM as OpenRouter
+    participant Firecrawl as Firecrawl (optional)
 
-    User->>Frontend: Open /interview
-    Frontend->>Widget: Mount hidden elevenlabs-convai
-    User->>Widget: Start mic session
-    Widget->>Agent: Connect conversation
+    User->>Frontend: Open /interview, tap mic
+    Frontend->>Backend: POST /api/interview/chat (empty history)
+    Backend->>LLM: system prompt + history
+    LLM-->>Backend: greeting
+    Backend-->>Frontend: reply
+    Frontend->>User: Speak greeting, then listen
 
-    Agent->>Backend: POST /search-questions
+    User->>Frontend: "Amazon, SDE intern"
+    Frontend->>Backend: POST /api/interview/chat
+    Backend->>LLM: history + tools
+    LLM-->>Backend: tool call search_questions
     Backend->>Firecrawl: Multiple targeted queries
     Firecrawl-->>Backend: URL + title + markdown snippets
-    Backend-->>Agent: Combined question corpus
-
-    Agent->>User: Ask hardest question
-    User->>Agent: Answer
-
-    Agent->>Backend: POST /search-followup (topic)
-    Backend->>Firecrawl: Follow-up answer search
-    Firecrawl-->>Backend: Best-practice snippets
-    Backend-->>Agent: model_answers
-    Agent->>User: Deep follow-up / coaching pressure
+    Backend->>LLM: tool result
+    LLM-->>Backend: hard question
+    Backend-->>Frontend: reply + sources
+    Frontend->>User: Speak question, listen for answer
 ```
 
 ### 4) Deployment Architecture
@@ -137,13 +143,13 @@ graph TD
     end
 
     subgraph External APIs
-      E[ElevenLabs]
+      O[OpenRouter]
       F[Firecrawl]
     end
 
     B --> V
-    B --> E
-    E --> R
+    B --> R
+    R --> O
     R --> F
 ```
 
@@ -153,11 +159,10 @@ graph TD
 ### Frontend
 - Landing page: bold marketing-style single page with CTA to interview mode.
 - Interview page:
-  - Loads ElevenLabs web component.
-  - Hides default widget UI and provides custom mic/orb controls.
-  - Tracks local connected state and renders status visuals.
+  - `lib/use-voice-interview.ts` runs the loop: speak reply, listen, send answer after silence, repeat.
+  - Mic orb starts/ends the session; a transcript panel and text box allow typed answers.
+  - Falls back to typed answers when speech recognition is unavailable or the mic is blocked.
   - Shows first-time walkthrough via localStorage.
-- Audio worklets exist under public/worklets for low-level audio processing helpers.
 
 ### Backend
 - Global middleware:
@@ -166,6 +171,8 @@ graph TD
   - String-body JSON fallback parser (robust against webhook payload variations).
   - Rate limiter: 30 requests/minute.
 - Endpoints:
+  - GET /api/interview/config (model name, whether search is enabled)
+  - POST /api/interview/chat (body: `{ messages: [{ role, content }] }`, returns `{ reply, sources }`)
   - POST /search-questions
   - POST /search-followup
   - GET /health
@@ -251,21 +258,23 @@ Example response:
 Create root .env (backend reads this path):
 
 ```env
-FIRECRAWL_API_KEY=fc-your-key-here
+OPENROUTER_API_KEY=sk-or-v1-your-key-here
+OPENROUTER_MODEL=openai/gpt-4o-mini   # any OpenRouter model with tool calling
+OPENROUTER_STT_MODEL=google/gemini-2.5-flash  # server speech-to-text, needs >= $0.50 credit
+# STT_PROVIDER=browser               # never send audio to the server
+FIRECRAWL_API_KEY=fc-your-key-here    # optional, enables live web search
 PORT=3001
 ```
 
 Create frontend/.env.local:
 
 ```env
-NEXT_PUBLIC_ELEVENLABS_AGENT_ID=your-agent-id
 NEXT_PUBLIC_API_URL=http://localhost:3001
 ```
 
 Notes:
 - backend/src/index.js reads ../../.env from backend/src.
-- frontend uses NEXT_PUBLIC_ELEVENLABS_AGENT_ID directly in the interview page.
-- Keep agent ID synchronized between environments if you maintain multiple env files.
+- The OpenRouter key stays on the backend; the browser never sees it.
 
 ## Local Development
 
@@ -305,20 +314,21 @@ railway.json uses NIXPACKS and starts with npm start.
 
 ## Known Gaps / Important Notes
 
-- backend/src/routes/elevenlabs.js is present but not currently mounted in backend/src/index.js.
-  - If you need signed URL proxying from backend, wire the route in index.js.
-- NEXT_PUBLIC_API_URL exists but frontend interview UI currently relies on ElevenLabs widget flow rather than direct fetch calls.
-- If Firecrawl quota is exceeded, backend returns 402 with provider message.
+- Speech recognition uses the browser's built-in engine. It works best in Chrome and Edge; Firefox and Safari fall back to typed answers.
+- Voice quality depends on the voices installed in the browser/OS.
+- If a Firecrawl search fails (quota, network), the interviewer continues from model knowledge.
 
 ## Troubleshooting
 
-### Backend returns key missing errors
-- Ensure FIRECRAWL_API_KEY is set in root .env (not only frontend env files).
-- Restart backend after env changes.
+### Interview page says it cannot reach the backend
+- Start the backend (`npm run dev:backend`) and check NEXT_PUBLIC_API_URL in frontend/.env.local.
 
-### Interview page shows no active voice session
-- Verify NEXT_PUBLIC_ELEVENLABS_AGENT_ID in frontend/.env.local.
-- Restart Next.js dev server after changing frontend env.
+### Interviewer does not respond
+- Ensure OPENROUTER_API_KEY is set in root .env and restart the backend.
+- Check the backend log for the OpenRouter error message (for example insufficient credits or an unknown model).
+
+### Mic does nothing
+- Allow microphone access for localhost in the browser. Use Chrome or Edge. You can always type answers.
 
 ### Very few question results
 - The backend has a fallback role-only search path when company-specific search is sparse.
@@ -327,7 +337,7 @@ railway.json uses NIXPACKS and starts with npm start.
 ## Security & Ops Suggestions
 
 - Add stricter CORS allow-list in production.
-- Add request signature verification if endpoint is exposed as public ElevenLabs tool webhook.
+- Add per-session rate limits on /api/interview/chat before deploying publicly, since it spends OpenRouter credits.
 - Add structured logging and request IDs for easier tracing.
 - Consider caching search results by company/role to reduce Firecrawl quota usage.
 

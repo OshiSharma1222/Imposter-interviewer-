@@ -4,12 +4,14 @@ const express = require('express');
 const cors = require('cors');
 const rateLimit = require('express-rate-limit');
 const searchRoutes = require('./routes/search');
+const interviewRoutes = require('./routes/interview');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
 
 app.use(cors());
-app.use(express.json({ type: '*/*' }));
+// Large limit so recorded answers (base64 WAV) fit.
+app.use(express.json({ type: '*/*', limit: '12mb' }));
 app.use(express.urlencoded({ extended: true }));
 
 // Fallback: if body is a raw string that looks like JSON, parse it
@@ -24,6 +26,7 @@ const limiter = rateLimit({ windowMs: 60 * 1000, max: 30 });
 app.use(limiter);
 
 app.use('/', searchRoutes);
+app.use('/', interviewRoutes);
 
 app.get('/health', (_, res) => res.json({ status: 'ok', timestamp: new Date().toISOString() }));
 
@@ -38,10 +41,16 @@ app.all('/debug', (req, res) => {
   });
 });
 
+if (!process.env.OPENROUTER_API_KEY) {
+  console.warn('[warn] OPENROUTER_API_KEY is not set: the interviewer cannot respond');
+}
+
 if (!process.env.FIRECRAWL_API_KEY || process.env.FIRECRAWL_API_KEY === 'fc-your-key-here') {
-  console.warn('[warn] FIRECRAWL_API_KEY is not set — search endpoints will return empty results');
+  console.warn('[warn] FIRECRAWL_API_KEY is not set: interviewer will use model knowledge instead of live web search');
 }
 
 app.listen(PORT, () => {
   console.log(`[server] running on http://localhost:${PORT}`);
+  // Check in the background whether server-side speech-to-text is usable.
+  require('./lib/transcribe').ensureProbe();
 });
