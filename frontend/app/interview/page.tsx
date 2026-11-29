@@ -16,6 +16,8 @@ import MicMeter from '@/components/interview/mic-meter';
 import Scorecard from '@/components/interview/scorecard';
 import VoiceSettings from '@/components/interview/voice-settings';
 import { DEFAULT_VOICE_PREFS, type VoicePrefs } from '@/lib/voices';
+import { clearHistory, loadHistory, saveRecord, transcriptText, type SessionRecord } from '@/lib/history';
+import PastSessions from '@/components/interview/past-sessions';
 
 const TIPS = [
   'Think out loud: say your approach before details',
@@ -157,6 +159,9 @@ export default function InterviewPage() {
   const [voicePrefs, setVoicePrefs] = useState<VoicePrefs>(DEFAULT_VOICE_PREFS);
   const transcriptBox = useRef<HTMLDivElement>(null);
   const sessionSetup = useRef<InterviewSetup>(DEFAULT_SETUP);
+  const sessionId = useRef('');
+  const [history, setHistory] = useState<SessionRecord[]>([]);
+  const [scoreRecord, setScoreRecord] = useState<SessionRecord | null>(null);
 
   const {
     phase, active, messages, interim, error, notice, heard, autoSendIn, sources, sttEngine, voiceAnswers,
@@ -172,6 +177,7 @@ export default function InterviewPage() {
     setSetup(readStored('interview-setup', DEFAULT_SETUP));
     setSendMode(readStored<{ mode: SendMode }>('interview-send-mode', { mode: 'auto' }).mode);
     setVoicePrefs(readStored('interview-voice', DEFAULT_VOICE_PREFS));
+    setHistory(loadHistory());
   }, []);
 
   const dismissWalkthrough = useCallback(() => {
@@ -215,23 +221,53 @@ export default function InterviewPage() {
 
   const ready = !backendDown && (config?.llmConfigured ?? true) && Boolean(setup.role.trim());
 
-  const loadDebrief = useCallback(() => {
+  const currentRecord = useCallback((): SessionRecord => ({
+    id: sessionId.current,
+    date: new Date().toISOString(),
+    setup: sessionSetup.current,
+    messages,
+    debrief: null,
+  }), [messages]);
+
+  /** Generates (and saves) the scorecard for a session record. */
+  const loadDebrief = useCallback((rec: SessionRecord) => {
+    setScoreRecord(rec);
     setDebrief({ open: true, status: 'loading', data: null, error: null });
-    fetchDebrief(messages, sessionSetup.current)
-      .then((data) => setDebrief({ open: true, status: 'ready', data, error: null }))
+    fetchDebrief(rec.messages, rec.setup)
+      .then((data) => {
+        const updated = { ...rec, debrief: data };
+        setHistory(saveRecord(updated));
+        setScoreRecord(updated);
+        setDebrief({ open: true, status: 'ready', data, error: null });
+      })
       .catch((err) => setDebrief({ open: true, status: 'error', data: null, error: err.message }));
-  }, [messages]);
+  }, []);
+
+  const openRecord = useCallback((rec: SessionRecord) => {
+    if (rec.debrief) {
+      setScoreRecord(rec);
+      setDebrief({ open: true, status: 'ready', data: rec.debrief, error: null });
+    } else {
+      loadDebrief(rec);
+    }
+  }, [loadDebrief]);
 
   const handleMicClick = useCallback(() => {
     if (isConnected) {
       stop();
-      if (answered) loadDebrief();
+      if (answered) {
+        const rec = currentRecord();
+        setHistory(saveRecord(rec));
+        loadDebrief(rec);
+      }
     } else if (ready) {
       sessionSetup.current = setup;
+      sessionId.current = Date.now().toString(36);
       setDebrief(null);
+      setScoreRecord(null);
       start(setup);
     }
-  }, [isConnected, ready, answered, start, stop, setup, loadDebrief]);
+  }, [isConnected, ready, answered, start, stop, setup, loadDebrief, currentRecord]);
 
   // Space finishes the current spoken answer (unless typing in a field).
   useEffect(() => {
@@ -254,32 +290,19 @@ export default function InterviewPage() {
   };
 
   const downloadTranscript = () => {
-    const s = sessionSetup.current;
-    const lines = [
-      'Imposter Interviewer transcript',
-      `${s.company || 'Any company'} · ${s.role} · ${labelOf(LEVELS, s.level)} · ${labelOf(TYPES, s.type)}`,
-      new Date().toLocaleString(),
-      '',
-      ...messages.map((m) => `${m.role === 'assistant' ? 'INTERVIEWER' : 'YOU'}: ${m.content}\n`),
-    ];
-    const d = debrief?.data;
-    if (d) {
-      lines.push('', '--- SCORECARD ---', `Score: ${d.overall_score ?? '-'}/10 (${d.verdict})`, d.summary, '');
-      if (d.strengths.length) lines.push('Strengths:', ...d.strengths.map((x) => `- ${x}`), '');
-      if (d.improvements.length) lines.push('Fix next time:', ...d.improvements.map((x) => `- ${x}`), '');
-      d.questions.forEach((q) => lines.push(`[${q.score ?? '-'}/10] ${q.question}`, `  ${q.feedback}`));
-      if (d.practice_next.length) lines.push('', 'Practice next:', ...d.practice_next.map((x) => `- ${x}`));
-    }
-    const blob = new Blob([lines.join('\n')], { type: 'text/plain' });
+    const rec = scoreRecord ?? { ...currentRecord(), debrief: debrief?.data ?? null };
+    const text = transcriptText(rec, { level: labelOf(LEVELS, rec.setup.level), type: labelOf(TYPES, rec.setup.type) });
+    const blob = new Blob([text], { type: 'text/plain' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `interview-${(s.company || 'practice').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${new Date().toISOString().slice(0, 10)}.txt`;
+    a.download = `interview-${(rec.setup.company || 'practice').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${rec.date.slice(0, 10)}.txt`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
 
   const newInterview = () => {
     setDebrief(null);
+    setScoreRecord(null);
     reset();
   };
 
@@ -306,7 +329,7 @@ export default function InterviewPage() {
           status={debrief.status}
           data={debrief.data}
           error={debrief.error}
-          onRetry={loadDebrief}
+          onRetry={() => loadDebrief(scoreRecord ?? currentRecord())}
           onClose={() => setDebrief({ ...debrief, open: false })}
           onNewInterview={newInterview}
           onDownload={downloadTranscript}
@@ -546,7 +569,7 @@ export default function InterviewPage() {
             ) : answered ? (
               <div className="flex flex-wrap gap-3 justify-center mt-2">
                 <button
-                  onClick={() => (debrief ? setDebrief({ ...debrief, open: true }) : loadDebrief())}
+                  onClick={() => (debrief ? setDebrief({ ...debrief, open: true }) : loadDebrief(currentRecord()))}
                   className="text-[11px] font-mono uppercase tracking-widest bg-[#DC2626] text-white px-6 py-2.5 hover:bg-[#B91C1C]"
                 >
                   View scorecard
@@ -561,13 +584,16 @@ export default function InterviewPage() {
             ) : null}
           </div>
         ) : (
-          <p className="text-[10px] font-mono text-[#8A8A8A] text-center max-w-xs uppercase tracking-wider leading-relaxed">
-            {!setup.role.trim()
-              ? 'Enter a role to start.'
-              : config?.searchEnabled
-              ? 'Questions sourced live from Glassdoor, Reddit, and Blind. Every session is unique.'
-              : 'Powered by OpenRouter. Every session is unique.'}
-          </p>
+          <>
+            <p className="text-[10px] font-mono text-[#8A8A8A] text-center max-w-xs uppercase tracking-wider leading-relaxed">
+              {!setup.role.trim()
+                ? 'Enter a role to start.'
+                : config?.searchEnabled
+                ? 'Questions sourced live from Glassdoor, Reddit, and Blind. Every session is unique.'
+                : 'Powered by OpenRouter. Every session is unique.'}
+            </p>
+            <PastSessions history={history} onOpen={openRecord} onClear={() => setHistory(clearHistory())} />
+          </>
         )}
       </div>
     </main>
