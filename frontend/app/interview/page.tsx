@@ -14,6 +14,8 @@ import {
 import SetupForm, { DEFAULT_SETUP, LEVELS, Segmented, TOUGHNESS, TYPES } from '@/components/interview/setup-form';
 import MicMeter from '@/components/interview/mic-meter';
 import Scorecard from '@/components/interview/scorecard';
+import VoiceSettings from '@/components/interview/voice-settings';
+import { DEFAULT_VOICE_PREFS, type VoicePrefs } from '@/lib/voices';
 
 const TIPS = [
   'Think out loud: say your approach before details',
@@ -152,13 +154,14 @@ export default function InterviewPage() {
   const [setup, setSetup] = useState<InterviewSetup>(DEFAULT_SETUP);
   const [sendMode, setSendMode] = useState<SendMode>('auto');
   const [debrief, setDebrief] = useState<DebriefState | null>(null);
+  const [voicePrefs, setVoicePrefs] = useState<VoicePrefs>(DEFAULT_VOICE_PREFS);
   const transcriptBox = useRef<HTMLDivElement>(null);
   const sessionSetup = useRef<InterviewSetup>(DEFAULT_SETUP);
 
   const {
     phase, active, messages, interim, error, notice, heard, autoSendIn, sources, sttEngine, voiceAnswers,
     start, stop, reset, skipSpeaking, finishAnswer, submitText, getLevel,
-  } = useVoiceInterview({ serverStt: Boolean(config?.serverStt), sendMode });
+  } = useVoiceInterview({ serverStt: Boolean(config?.serverStt), sendMode, voice: voicePrefs });
   const isConnected = active;
   const answered = messages.some((m) => m.role === 'user');
 
@@ -168,6 +171,7 @@ export default function InterviewPage() {
     } catch (_) { /* storage blocked */ }
     setSetup(readStored('interview-setup', DEFAULT_SETUP));
     setSendMode(readStored<{ mode: SendMode }>('interview-send-mode', { mode: 'auto' }).mode);
+    setVoicePrefs(readStored('interview-voice', DEFAULT_VOICE_PREFS));
   }, []);
 
   const dismissWalkthrough = useCallback(() => {
@@ -197,6 +201,11 @@ export default function InterviewPage() {
   const updateSetup = (next: InterviewSetup) => {
     setSetup(next);
     writeStored('interview-setup', next);
+  };
+
+  const updateVoicePrefs = (next: VoicePrefs) => {
+    setVoicePrefs(next);
+    writeStored('interview-voice', next);
   };
 
   const updateSendMode = (mode: SendMode) => {
@@ -360,7 +369,10 @@ export default function InterviewPage() {
               </div>
             </>
           ) : (
-            <SetupForm value={setup} onChange={updateSetup} />
+            <>
+              <SetupForm value={setup} onChange={updateSetup} />
+              <VoiceSettings value={voicePrefs} onChange={updateVoicePrefs} />
+            </>
           )}
 
           {/* Session info card */}

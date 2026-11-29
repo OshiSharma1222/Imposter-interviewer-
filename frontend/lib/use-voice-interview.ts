@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MicRecorder } from './mic-recorder';
+import { DEFAULT_VOICE_PREFS, pickVoice, type VoicePrefs } from './voices';
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 
@@ -59,18 +60,6 @@ function getRecognitionCtor(): any {
   return w.SpeechRecognition || w.webkitSpeechRecognition || null;
 }
 
-function pickVoice(): SpeechSynthesisVoice | null {
-  if (typeof window === 'undefined' || !window.speechSynthesis) return null;
-  const voices = window.speechSynthesis.getVoices().filter((v) => v.lang.startsWith('en'));
-  return (
-    voices.find((v) => /natural|neural/i.test(v.name)) ||
-    voices.find((v) => /google us english/i.test(v.name)) ||
-    voices.find((v) => v.lang === 'en-US') ||
-    voices[0] ||
-    null
-  );
-}
-
 function splitSentences(text: string): string[] {
   // Chrome cuts off long utterances, so queue sentence-sized chunks.
   return (text.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [text]).map((s) => s.trim()).filter(Boolean);
@@ -91,9 +80,9 @@ export function fetchDebrief(messages: ChatMessage[], setup: InterviewSetup) {
   return postJson<Debrief>('/api/interview/debrief', { messages, setup });
 }
 
-type Options = { serverStt: boolean; sendMode: SendMode };
+type Options = { serverStt: boolean; sendMode: SendMode; voice?: VoicePrefs };
 
-export function useVoiceInterview({ serverStt, sendMode }: Options) {
+export function useVoiceInterview({ serverStt, sendMode, voice = DEFAULT_VOICE_PREFS }: Options) {
   const [phase, setPhase] = useState<Phase>('idle');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [interim, setInterim] = useState('');
@@ -112,6 +101,8 @@ export function useVoiceInterview({ serverStt, sendMode }: Options) {
   const setupRef = useRef<InterviewSetup | null>(null);
   const sendModeRef = useRef<SendMode>(sendMode);
   sendModeRef.current = sendMode;
+  const voiceRef = useRef<VoicePrefs>(voice);
+  voiceRef.current = voice;
   const serverSttRef = useRef(serverStt);
   useEffect(() => { serverSttRef.current = serverStt; }, [serverStt]);
 
@@ -354,7 +345,8 @@ export function useVoiceInterview({ serverStt, sendMode }: Options) {
     synth.cancel();
 
     const chunks = splitSentences(text);
-    const voice = pickVoice();
+    const prefs = voiceRef.current;
+    const voice = pickVoice(prefs.voiceName);
     let finished = false;
     const done = () => {
       if (finished) return;
@@ -366,7 +358,7 @@ export function useVoiceInterview({ serverStt, sendMode }: Options) {
     chunks.forEach((chunk, i) => {
       const u = new SpeechSynthesisUtterance(chunk);
       if (voice) u.voice = voice;
-      u.rate = 1.03;
+      u.rate = prefs.rate;
       if (i === chunks.length - 1) {
         u.onend = done;
         u.onerror = done;
@@ -376,7 +368,7 @@ export function useVoiceInterview({ serverStt, sendMode }: Options) {
 
     // Safety net for environments where speech events never fire.
     const words = text.split(/\s+/).length;
-    speakTimer.current = setTimeout(done, words * 450 + 4000);
+    speakTimer.current = setTimeout(done, (words * 450) / prefs.rate + 4000);
   }, []);
 
   const ask = useCallback(async (history: ChatMessage[]) => {
