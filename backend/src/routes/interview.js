@@ -43,6 +43,34 @@ router.post('/api/interview/chat', async (req, res) => {
   }
 });
 
+// Server-sent events: {type:"delta",text} ... then {type:"done",reply,sources} or {type:"error",error}
+router.post('/api/interview/chat/stream', async (req, res) => {
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  });
+  const send = (obj) => res.write(`data: ${JSON.stringify(obj)}\n\n`);
+  const controller = new AbortController();
+  res.on('close', () => controller.abort());
+
+  try {
+    const { reply, sources } = await interviewerTurn(
+      cleanHistory(req.body?.messages),
+      cleanSetup(req.body?.setup),
+      { onDelta: (text) => send({ type: 'delta', text }), signal: controller.signal },
+    );
+    send({ type: 'done', reply, sources });
+  } catch (err) {
+    if (!controller.signal.aborted) {
+      console.error('[interview] stream failed:', err.status, err.message);
+      send({ type: 'error', error: err.message || 'Interview turn failed.' });
+    }
+  }
+  res.end();
+});
+
 router.post('/api/interview/transcribe', async (req, res) => {
   const audio = req.body?.audio;
   if (typeof audio !== 'string' || !audio || audio.length > MAX_AUDIO_B64 || !/^[A-Za-z0-9+/=]+$/.test(audio.slice(0, 200))) {

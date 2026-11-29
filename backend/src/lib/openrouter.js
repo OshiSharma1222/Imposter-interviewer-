@@ -166,10 +166,70 @@ async function callOpenRouter(body, { timeout = 60000 } = {}) {
 }
 
 /**
+ * Streams one chat completion from OpenRouter. Content deltas are passed to
+ * onDelta as they arrive; tool-call deltas are assembled. Returns the full
+ * assistant message.
+ */
+async function streamOpenRouter(body, onDelta, signal) {
+  const apiKey = process.env.OPENROUTER_API_KEY;
+  if (!apiKey) throw Object.assign(new Error('OPENROUTER_API_KEY is not set in .env'), { status: 500 });
+
+  const res = await fetch(OPENROUTER_URL, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+      'X-Title': 'Imposter Interviewer',
+    },
+    body: JSON.stringify({ ...body, stream: true }),
+    signal,
+  });
+  if (!res.ok || !res.body) {
+    const data = await res.json().catch(() => ({}));
+    throw Object.assign(new Error(data?.error?.message || `OpenRouter error ${res.status}`), { status: res.status || 502 });
+  }
+
+  let content = '';
+  const toolCalls = [];
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  for await (const chunk of res.body) {
+    buffer += decoder.decode(chunk, { stream: true });
+    let nl;
+    while ((nl = buffer.indexOf('\n')) >= 0) {
+      const line = buffer.slice(0, nl).trim();
+      buffer = buffer.slice(nl + 1);
+      if (!line.startsWith('data:')) continue; // skip comments / keep-alives
+      const payload = line.slice(5).trim();
+      if (payload === '[DONE]') continue;
+      let json;
+      try { json = JSON.parse(payload); } catch (_) { continue; }
+      if (json.error) throw Object.assign(new Error(json.error.message || 'OpenRouter stream error'), { status: 502 });
+      const delta = json.choices?.[0]?.delta || {};
+      if (delta.content) {
+        content += delta.content;
+        onDelta(delta.content);
+      }
+      for (const tc of delta.tool_calls || []) {
+        const i = tc.index ?? toolCalls.length;
+        toolCalls[i] = toolCalls[i] || { id: '', type: 'function', function: { name: '', arguments: '' } };
+        if (tc.id) toolCalls[i].id = tc.id;
+        if (tc.function?.name) toolCalls[i].function.name += tc.function.name;
+        if (tc.function?.arguments) toolCalls[i].function.arguments += tc.function.arguments;
+      }
+    }
+  }
+
+  return { content, tool_calls: toolCalls.filter(Boolean) };
+}
+
+/**
  * Runs one interviewer turn. `history` is the visible conversation
  * ({ role: 'user' | 'assistant', content }), oldest first.
+ * With `onDelta`, the final reply is streamed token by token.
  */
-async function interviewerTurn(history, setup) {
+async function interviewerTurn(history, setup, { onDelta, signal } = {}) {
   const searchEnabled = isSearchEnabled();
   const sources = new Set();
 
@@ -182,15 +242,21 @@ async function interviewerTurn(history, setup) {
 
   for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
     const allowTools = searchEnabled && round < MAX_TOOL_ROUNDS;
-    const data = await callOpenRouter({
+    const body = {
       model: getModel(),
       messages,
       temperature: 0.7,
       max_tokens: 400,
       ...(allowTools ? { tools: TOOLS, tool_choice: 'auto' } : {}),
-    });
+    };
 
-    const msg = data?.choices?.[0]?.message;
+    let msg;
+    if (onDelta) {
+      msg = await streamOpenRouter(body, onDelta, signal);
+    } else {
+      const data = await callOpenRouter(body);
+      msg = data?.choices?.[0]?.message;
+    }
     if (!msg) throw Object.assign(new Error('Empty response from OpenRouter'), { status: 502 });
 
     if (msg.tool_calls?.length && allowTools) {
