@@ -60,10 +60,6 @@ function getRecognitionCtor(): any {
   return w.SpeechRecognition || w.webkitSpeechRecognition || null;
 }
 
-function splitSentences(text: string): string[] {
-  // Chrome cuts off long utterances, so queue sentence-sized chunks.
-  return (text.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [text]).map((s) => s.trim()).filter(Boolean);
-}
 
 async function postJson<T>(path: string, body: unknown): Promise<T> {
   const res = await fetch(`${API_URL}${path}`, {
@@ -324,8 +320,8 @@ export function useVoiceInterview({ serverStt, sendMode, voice = DEFAULT_VOICE_P
     if (phaseRef.current !== 'listening' && phaseRef.current !== 'speaking') return;
     const text = typed.trim();
     if (!text) return;
-    clearTimeout(speakTimer.current);
-    window.speechSynthesis?.cancel();
+    cancelSpeech();
+    streamAbort.current?.abort();
     stopVad();
     micRef.current?.discardRecording();
     stopCaptions(false);
@@ -334,61 +330,167 @@ export function useVoiceInterview({ serverStt, sendMode, voice = DEFAULT_VOICE_P
     askRef.current(pushMessage({ role: 'user', content: text }));
   }, [stopCaptions]);
 
-  const speak = useCallback((text: string) => {
+  /**
+   * Speaks text as it streams in: each complete sentence is queued right away,
+   * and onAllDone fires once the stream has ended and everything was spoken.
+   */
+  const makeSpeaker = (onAllDone: () => void) => {
     const synth = typeof window !== 'undefined' ? window.speechSynthesis : undefined;
-    if (!synth) {
-      listenRef.current();
-      return;
-    }
-
-    updatePhase('speaking');
-    synth.cancel();
-
-    const chunks = splitSentences(text);
     const prefs = voiceRef.current;
     const voice = pickVoice(prefs.voiceName);
+    let buffer = '';
+    let pending = 0;
+    let ended = false;
     let finished = false;
-    const done = () => {
+    let words = 0;
+    const startedAt = Date.now();
+    synth?.cancel();
+
+    const finish = () => {
       if (finished) return;
       finished = true;
       clearTimeout(speakTimer.current);
-      if (activeRef.current && phaseRef.current === 'speaking') listenRef.current();
+      onAllDone();
     };
+    const check = () => { if (ended && pending === 0) finish(); };
 
-    chunks.forEach((chunk, i) => {
-      const u = new SpeechSynthesisUtterance(chunk);
+    const say = (text: string) => {
+      const t = text.trim();
+      if (!t || finished || !synth) return;
+      if (phaseRef.current === 'thinking') updatePhase('speaking');
+      pending++;
+      const u = new SpeechSynthesisUtterance(t);
       if (voice) u.voice = voice;
       u.rate = prefs.rate;
-      if (i === chunks.length - 1) {
-        u.onend = done;
-        u.onerror = done;
-      }
+      u.onend = u.onerror = () => { pending--; check(); };
       synth.speak(u);
-    });
+      // Safety net for environments where speech events never fire.
+      words += t.split(/\s+/).length;
+      clearTimeout(speakTimer.current);
+      speakTimer.current = setTimeout(finish, startedAt + (words * 450) / prefs.rate + 4000 - Date.now());
+    };
 
-    // Safety net for environments where speech events never fire.
-    const words = text.split(/\s+/).length;
-    speakTimer.current = setTimeout(done, (words * 450) / prefs.rate + 4000);
-  }, []);
+    return {
+      push(text: string) {
+        if (finished) return;
+        buffer += text;
+        // Emit complete sentences (ending punctuation followed by whitespace).
+        let m: RegExpMatchArray | null;
+        while ((m = buffer.match(/^([\s\S]*?[.!?]["')\]]?)\s+/)) && m[1].trim().length >= 12) {
+          say(m[1]);
+          buffer = buffer.slice(m[0].length);
+        }
+      },
+      end() {
+        say(buffer);
+        buffer = '';
+        ended = true;
+        check();
+      },
+      cancel() {
+        finished = true;
+        clearTimeout(speakTimer.current);
+        synth?.cancel();
+      },
+    };
+  };
+
+  const speakerRef = useRef<ReturnType<typeof makeSpeaker> | null>(null);
+  const streamAbort = useRef<AbortController | null>(null);
+
+  const cancelSpeech = () => {
+    speakerRef.current?.cancel();
+    speakerRef.current = null;
+  };
 
   const ask = useCallback(async (history: ChatMessage[]) => {
     updatePhase('thinking');
     setError(null);
+    cancelSpeech();
+    streamAbort.current?.abort();
+    const controller = new AbortController();
+    streamAbort.current = controller;
+
+    const speaker = makeSpeaker(() => {
+      if (speakerRef.current === speaker) speakerRef.current = null;
+      if (activeRef.current && (phaseRef.current === 'speaking' || phaseRef.current === 'thinking')) listenRef.current();
+    });
+    speakerRef.current = speaker;
+
+    let text = '';
+    let started = false;
+    const showText = (t: string) => {
+      if (!started) {
+        started = true;
+        pushMessage({ role: 'assistant', content: t });
+      } else {
+        messagesRef.current = [...messagesRef.current.slice(0, -1), { role: 'assistant', content: t }];
+        setMessages(messagesRef.current);
+      }
+    };
+
     try {
-      const data = await postJson<{ reply: string; sources?: string[] }>('/api/interview/chat', {
-        messages: history,
-        setup: setupRef.current,
+      const res = await fetch(`${API_URL}/api/interview/chat/stream`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: history, setup: setupRef.current }),
+        signal: controller.signal,
       });
+
+      if (!res.ok || !res.body) {
+        // Backend without streaming: fall back to the plain endpoint.
+        const data = await postJson<{ reply: string; sources?: string[] }>('/api/interview/chat', {
+          messages: history,
+          setup: setupRef.current,
+        });
+        if (!activeRef.current) return;
+        if (data.sources?.length) setSources((s) => Array.from(new Set([...s, ...data.sources!])));
+        showText(data.reply);
+        speaker.push(data.reply);
+        speaker.end();
+        return;
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = '';
+      let streamError = '';
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        let sep: number;
+        while ((sep = buf.indexOf('\n\n')) >= 0) {
+          const line = buf.slice(0, sep).trim();
+          buf = buf.slice(sep + 2);
+          if (!line.startsWith('data:')) continue;
+          let evt: { type: string; text?: string; reply?: string; sources?: string[]; error?: string };
+          try { evt = JSON.parse(line.slice(5)); } catch (_) { continue; }
+          if (!activeRef.current) return;
+          if (evt.type === 'delta' && evt.text) {
+            text += evt.text;
+            showText(text);
+            speaker.push(evt.text);
+          } else if (evt.type === 'done') {
+            if (evt.sources?.length) setSources((s) => Array.from(new Set([...s, ...evt.sources!])));
+          } else if (evt.type === 'error') {
+            streamError = evt.error || 'Interview turn failed.';
+          }
+        }
+      }
       if (!activeRef.current) return;
-      if (data.sources?.length) setSources((s) => Array.from(new Set([...s, ...data.sources!])));
-      pushMessage({ role: 'assistant', content: data.reply });
-      speak(data.reply);
+      if (!text.trim()) throw new Error(streamError || 'The interviewer did not respond.');
+      if (streamError) setError(streamError);
+      speaker.end();
     } catch (err) {
-      if (!activeRef.current) return;
+      if (controller.signal.aborted || !activeRef.current) return;
+      speaker.cancel();
       setError(err instanceof Error ? err.message : 'Something went wrong.');
       listenRef.current(); // let the candidate retry
+    } finally {
+      if (streamAbort.current === controller) streamAbort.current = null;
     }
-  }, [speak]);
+  }, []);
 
   askRef.current = ask;
 
@@ -423,8 +525,8 @@ export function useVoiceInterview({ serverStt, sendMode, voice = DEFAULT_VOICE_P
 
   const stop = useCallback(() => {
     activeRef.current = false;
-    clearTimeout(speakTimer.current);
-    window.speechSynthesis?.cancel();
+    cancelSpeech();
+    streamAbort.current?.abort();
     stopVad();
     stopCaptions(false);
     micRef.current?.close();
@@ -437,8 +539,7 @@ export function useVoiceInterview({ serverStt, sendMode, voice = DEFAULT_VOICE_P
   /** Stop the interviewer talking and go straight to answering. */
   const skipSpeaking = useCallback(() => {
     if (phaseRef.current !== 'speaking') return;
-    clearTimeout(speakTimer.current);
-    window.speechSynthesis?.cancel();
+    cancelSpeech();
     listenRef.current();
   }, []);
 
@@ -454,6 +555,7 @@ export function useVoiceInterview({ serverStt, sendMode, voice = DEFAULT_VOICE_P
   useEffect(() => () => {
     activeRef.current = false;
     window.speechSynthesis?.cancel();
+    streamAbort.current?.abort();
     clearInterval(vadTimer.current);
     recogRef.current?.abort?.();
     micRef.current?.close();
