@@ -173,6 +173,9 @@ graph TD
 - Endpoints:
   - GET /api/interview/config (model name, whether search is enabled)
   - POST /api/interview/chat (body: `{ messages: [{ role, content }] }`, returns `{ reply, sources }`)
+  - POST /api/interview/chat/stream (same body, server-sent events: `delta`, then `done` or `error`)
+  - POST /api/interview/transcribe (body: `{ audio: base64 WAV, setup, lastQuestion }`, returns `{ text }`)
+  - POST /api/interview/debrief (body: `{ messages, setup }`, returns the scorecard JSON)
   - POST /search-questions
   - POST /search-followup
   - GET /health
