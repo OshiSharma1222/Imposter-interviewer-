@@ -117,7 +117,7 @@ function Walkthrough({ onDone }: { onDone: () => void }) {
         <div className="flex items-center justify-between">
           <button
             onClick={onDone}
-            className="text-[10px] font-mono text-[#6B6B6B] uppercase tracking-widest hover:text-[#F0EDE8] transition-colors"
+            className="text-[10px] font-mono text-[#8A8A8A] uppercase tracking-widest hover:text-[#F0EDE8] transition-colors"
           >
             Skip
           </button>
@@ -125,7 +125,7 @@ function Walkthrough({ onDone }: { onDone: () => void }) {
             {step > 0 && (
               <button
                 onClick={() => setStep(step - 1)}
-                className="text-[11px] font-mono text-[#6B6B6B] uppercase tracking-widest hover:text-[#F0EDE8] transition-colors px-4 py-2"
+                className="text-[11px] font-mono text-[#8A8A8A] uppercase tracking-widest hover:text-[#F0EDE8] transition-colors px-4 py-2"
               >
                 Back
               </button>
@@ -311,14 +311,14 @@ export default function InterviewPage() {
         <div className="flex items-center justify-between mb-10">
           <Link
             href="/"
-            className="inline-flex items-center gap-2 text-[10px] font-mono text-[#6B6B6B] uppercase tracking-widest hover:text-[#F0EDE8] transition-colors group"
+            className="inline-flex items-center gap-2 text-[10px] font-mono text-[#8A8A8A] uppercase tracking-widest hover:text-[#F0EDE8] transition-colors group"
           >
             <span className="group-hover:-translate-x-0.5 transition-transform inline-block">&larr;</span>
             Back
           </Link>
           <button
             onClick={() => setShowWalkthrough(true)}
-            className="text-[10px] font-mono text-[#6B6B6B] uppercase tracking-widest hover:text-[#F0EDE8] transition-colors"
+            className="text-[10px] font-mono text-[#8A8A8A] uppercase tracking-widest hover:text-[#F0EDE8] transition-colors"
           >
             ? Guide
           </button>
@@ -380,7 +380,7 @@ export default function InterviewPage() {
                 </div>
               ))}
               {config && !config.serverStt && config.sttReason && (
-                <p className="text-[10px] font-mono text-[#6B6B6B] leading-relaxed">
+                <p className="text-[10px] font-mono text-[#8A8A8A] leading-relaxed">
                   Server transcription off: {config.sttReason}.
                 </p>
               )}
@@ -402,7 +402,7 @@ export default function InterviewPage() {
       <div className="md:w-1/2 flex flex-col items-center justify-center p-6 sm:p-8 md:p-12 min-h-[70vh] md:min-h-screen">
         {/* Voice label */}
         <div className="text-center mb-10 h-12 flex flex-col items-center justify-center">
-          <p className="text-[9px] font-mono text-[#6B6B6B] uppercase tracking-[0.22em] mb-3">Voice Interface</p>
+          <p className="text-[9px] font-mono text-[#8A8A8A] uppercase tracking-[0.22em] mb-3">Voice Interface</p>
           {phase === 'speaking' ? (
             <div className="flex flex-col items-center gap-2">
               <div className="flex items-end justify-center gap-[3px] h-6" aria-hidden="true">
@@ -458,7 +458,7 @@ export default function InterviewPage() {
             {isConnected ? (
               <span className="w-4 h-4 bg-white rounded-[3px]" />
             ) : (
-              <svg xmlns="http://www.w3.org/2000/svg" className="w-7 h-7 text-[#3A3A3A] group-hover:text-[#DC2626] transition-colors duration-300"
+              <svg xmlns="http://www.w3.org/2000/svg" className="w-7 h-7 text-[#6B6B6B] group-hover:text-[#DC2626] transition-colors duration-300"
                 fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                 <path strokeLinecap="round" strokeLinejoin="round"
                   d="M12 18.75a6 6 0 0 0 6-6v-1.5m-6 7.5a6 6 0 0 1-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 0 1-3-3V4.5a3 3 0 1 1 6 0v8.25a3 3 0 0 1-3 3Z" />
@@ -502,7 +502,7 @@ export default function InterviewPage() {
               ))}
               {(phase === 'listening' || phase === 'transcribing') && interim && (
                 <div>
-                  <p className="text-[9px] font-mono uppercase tracking-[0.2em] mb-1 text-[#6B6B6B]">You (live)</p>
+                  <p className="text-[9px] font-mono uppercase tracking-[0.2em] mb-1 text-[#8A8A8A]">You (live)</p>
                   <p className="text-sm text-[#8A8A8A] italic leading-relaxed">{interim}</p>
                 </div>
               )}
@@ -549,7 +549,7 @@ export default function InterviewPage() {
             ) : null}
           </div>
         ) : (
-          <p className="text-[10px] font-mono text-[#6B6B6B] text-center max-w-xs uppercase tracking-wider leading-relaxed">
+          <p className="text-[10px] font-mono text-[#8A8A8A] text-center max-w-xs uppercase tracking-wider leading-relaxed">
             {!setup.role.trim()
               ? 'Enter a role to start.'
               : config?.searchEnabled

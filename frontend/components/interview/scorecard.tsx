@@ -55,7 +55,7 @@ export default function Scorecard({ status, data, error, onRetry, onClose, onNew
           <button
             onClick={onClose}
             aria-label="Close scorecard"
-            className="text-[#6B6B6B] hover:text-[#F0EDE8] text-xl leading-none px-2"
+            className="text-[#8A8A8A] hover:text-[#F0EDE8] text-xl leading-none px-2"
           >
             ×
           </button>
@@ -87,7 +87,7 @@ export default function Scorecard({ status, data, error, onRetry, onClose, onNew
                 <span className="font-serif text-6xl italic" style={{ color: scoreColor(data.overall_score) }}>
                   {data.overall_score ?? '–'}
                 </span>
-                <span className="text-sm font-mono text-[#6B6B6B]">/10</span>
+                <span className="text-sm font-mono text-[#8A8A8A]">/10</span>
               </div>
               <div>
                 {data.verdict && (

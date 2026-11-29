@@ -42,7 +42,7 @@ export default function Home() {
           <span className="font-serif text-lg tracking-tight text-[#F0EDE8]">IMPOSTER</span>
         </div>
         <div className="flex items-center gap-6">
-          <span className="hidden md:block text-[10px] font-mono text-[#333] uppercase tracking-[0.18em]">
+          <span className="hidden md:block text-[10px] font-mono text-[#6B6B6B] uppercase tracking-[0.18em]">
             Real Questions · Real Pressure
           </span>
           <Link
@@ -67,7 +67,7 @@ export default function Home() {
         <div className="absolute left-8 top-1/2 -translate-y-1/2 flex-col items-center gap-4 hidden lg:flex" aria-hidden="true">
           <div className="w-px h-24 bg-gradient-to-b from-transparent to-[#222]" />
           <span
-            className="text-[9px] font-mono text-[#2A2A2A] uppercase tracking-[0.2em]"
+            className="text-[9px] font-mono text-[#6B6B6B] uppercase tracking-[0.2em]"
             style={{ writingMode: 'vertical-rl' }}
           >
             Real-Time Web Search
@@ -80,7 +80,7 @@ export default function Home() {
           {/* Eyebrow */}
           <div className="flex items-center gap-3 mb-10">
             <div className="w-6 h-px bg-[#DC2626]" />
-            <p className="text-[10px] font-mono text-[#6B6B6B] uppercase tracking-[0.2em]">
+            <p className="text-[10px] font-mono text-[#8A8A8A] uppercase tracking-[0.2em]">
               AI Interview Preparation · Voice-First
             </p>
           </div>
@@ -96,7 +96,7 @@ export default function Home() {
           </h1>
 
           {/* Subtext */}
-          <p className="text-[#6B6B6B] text-base md:text-lg max-w-xl mb-12 leading-relaxed font-light">
+          <p className="text-[#8A8A8A] text-base md:text-lg max-w-xl mb-12 leading-relaxed font-light">
             We search Glassdoor, Reddit, and Blind for questions that made real candidates
             sweat — then ask them to you, live, in voice.
           </p>
@@ -106,7 +106,7 @@ export default function Home() {
             {STATS.map(({ value, label }) => (
               <div key={label}>
                 <div className="font-serif text-3xl text-[#F0EDE8] italic mb-1">{value}</div>
-                <div className="text-[10px] font-mono text-[#6B6B6B] uppercase tracking-[0.15em]">{label}</div>
+                <div className="text-[10px] font-mono text-[#8A8A8A] uppercase tracking-[0.15em]">{label}</div>
               </div>
             ))}
           </div>
@@ -120,7 +120,7 @@ export default function Home() {
               Begin the Session
               <span className="group-hover:translate-x-1 transition-transform inline-block">→</span>
             </Link>
-            <span className="text-[11px] font-mono text-[#2E2E2E] uppercase tracking-wider">
+            <span className="text-[11px] font-mono text-[#6B6B6B] uppercase tracking-wider">
               No fluff. No easy questions. No mercy.
             </span>
           </div>
@@ -129,7 +129,7 @@ export default function Home() {
         {/* Scroll hint */}
         <div className="absolute bottom-8 right-8 flex items-center gap-2" aria-hidden="true">
           <div className="w-px h-8 bg-gradient-to-t from-[#222] to-transparent" />
-          <span className="text-[9px] font-mono text-[#2A2A2A] uppercase tracking-widest">Scroll</span>
+          <span className="text-[9px] font-mono text-[#6B6B6B] uppercase tracking-widest">Scroll</span>
         </div>
       </section>
 
@@ -138,7 +138,7 @@ export default function Home() {
         {/* Fade edges */}
         <div className="absolute inset-y-0 left-0 w-20 bg-gradient-to-r from-[#0A0A0A] to-transparent z-10 pointer-events-none" aria-hidden="true" />
         <div className="absolute inset-y-0 right-0 w-20 bg-gradient-to-l from-[#0A0A0A] to-transparent z-10 pointer-events-none" aria-hidden="true" />
-        <div className="marquee-inner text-[10px] font-mono text-[#282828] uppercase tracking-[0.22em] whitespace-nowrap select-none">
+        <div className="marquee-inner text-[10px] font-mono text-[#4A4A4A] uppercase tracking-[0.22em] whitespace-nowrap select-none">
           {Array(4).fill(PLATFORMS.join('  ·  ') + '  ·  ').map((text, i) => (
             <span key={i}>{text}</span>
           ))}
@@ -150,7 +150,7 @@ export default function Home() {
         <div className="max-w-6xl mx-auto">
           <div className="flex items-center gap-3 mb-16">
             <div className="w-6 h-px bg-[#DC2626]" />
-            <p className="text-[10px] font-mono text-[#6B6B6B] uppercase tracking-[0.2em]">How it works</p>
+            <p className="text-[10px] font-mono text-[#8A8A8A] uppercase tracking-[0.2em]">How it works</p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#1E1E1E]">
             {STEPS.map(({ n, title, desc }) => (
@@ -162,7 +162,7 @@ export default function Home() {
                 <h3 className="text-[#F0EDE8] font-medium text-lg mb-4 group-hover:text-white transition-colors">
                   {title}
                 </h3>
-                <p className="text-[#6B6B6B] text-sm leading-relaxed">{desc}</p>
+                <p className="text-[#8A8A8A] text-sm leading-relaxed">{desc}</p>
               </div>
             ))}
           </div>
@@ -183,7 +183,7 @@ export default function Home() {
           </p>
           <div className="flex items-center justify-center gap-4">
             <div className="w-10 h-px bg-[#222]" />
-            <cite className="text-[10px] font-mono text-[#6B6B6B] uppercase tracking-[0.2em] not-italic">
+            <cite className="text-[10px] font-mono text-[#8A8A8A] uppercase tracking-[0.2em] not-italic">
               Anonymous · Glassdoor Review
             </cite>
             <div className="w-10 h-px bg-[#222]" />
@@ -199,7 +199,7 @@ export default function Home() {
         <div className="relative z-10">
           <div className="flex items-center justify-center gap-4 mb-10">
             <div className="w-8 h-px bg-[#DC2626]/50" />
-            <p className="text-[10px] font-mono text-[#6B6B6B] uppercase tracking-[0.2em]">
+            <p className="text-[10px] font-mono text-[#8A8A8A] uppercase tracking-[0.2em]">
               Ready to be humbled?
             </p>
             <div className="w-8 h-px bg-[#DC2626]/50" />
@@ -214,7 +214,7 @@ export default function Home() {
             Start Now
             <span className="group-hover:translate-x-1 transition-transform inline-block">→</span>
           </Link>
-          <p className="text-[10px] font-mono text-[#2A2A2A] block uppercase tracking-widest">
+          <p className="text-[10px] font-mono text-[#6B6B6B] block uppercase tracking-widest">
             Powered by OpenRouter LLMs · Browser Speech · Firecrawl Web Search
           </p>
         </div>
@@ -225,11 +225,11 @@ export default function Home() {
         <div className="flex flex-col sm:flex-row justify-between items-center gap-3">
           <div className="flex items-center gap-3">
             <div className="w-1 h-4 bg-[#DC2626]" />
-            <span className="text-[10px] font-mono text-[#2E2E2E] uppercase tracking-widest">
+            <span className="text-[10px] font-mono text-[#6B6B6B] uppercase tracking-widest">
               © 2025 Imposter Interviewer
             </span>
           </div>
-          <span className="text-[10px] font-mono text-[#2E2E2E] uppercase tracking-widest">
+          <span className="text-[10px] font-mono text-[#6B6B6B] uppercase tracking-widest">
             Built for ElevenHacks
           </span>
         </div>
