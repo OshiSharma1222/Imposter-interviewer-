@@ -18,6 +18,7 @@ import VoiceSettings from '@/components/interview/voice-settings';
 import { DEFAULT_VOICE_PREFS, type VoicePrefs } from '@/lib/voices';
 import { clearHistory, loadHistory, saveRecord, transcriptText, type SessionRecord } from '@/lib/history';
 import PastSessions from '@/components/interview/past-sessions';
+import MicCheck from '@/components/interview/mic-check';
 
 const TIPS = [
   'Think out loud: say your approach before details',
@@ -585,6 +586,7 @@ export default function InterviewPage() {
           </div>
         ) : (
           <>
+            <MicCheck serverStt={Boolean(config?.serverStt)} />
             <p className="text-[10px] font-mono text-[#8A8A8A] text-center max-w-xs uppercase tracking-wider leading-relaxed">
               {!setup.role.trim()
                 ? 'Enter a role to start.'
