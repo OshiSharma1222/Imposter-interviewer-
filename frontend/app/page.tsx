@@ -8,26 +8,26 @@ const PLATFORMS = [
 ];
 
 const STATS = [
-  { value: '10+',   label: 'Source Platforms' },
-  { value: '< 5s',  label: 'Search Time'      },
-  { value: '100%',  label: 'Real Questions'   },
+  { value: '6',    label: 'Interview Types'  },
+  { value: '3',    label: 'Toughness Levels' },
+  { value: '/10',  label: 'Scored Debrief'   },
 ];
 
 const STEPS = [
   {
     n: '01',
-    title: 'State your target',
-    desc: 'Tell the AI your company, role, and seniority. Be specific — the more context, the harder the grilling.',
+    title: 'Set your target',
+    desc: 'Pick company, role, level and how tough the interviewer should be. The more specific, the harder the grilling.',
   },
   {
     n: '02',
-    title: 'We search live',
-    desc: 'Firecrawl pulls real interview threads from 10+ platforms in seconds. No static question banks.',
+    title: 'Get grilled in voice',
+    desc: 'One question at a time, out loud. It listens, finds the weak spot, and pushes back. No hand-holding.',
   },
   {
     n: '03',
-    title: 'Get grilled in voice',
-    desc: 'One question at a time. It reads your answers, probes weak spots, and pushes back. No hand-holding.',
+    title: 'Get your scorecard',
+    desc: 'End the session for a score, question-by-question feedback, and exactly what to practice next.',
   },
 ];
 
@@ -70,7 +70,7 @@ export default function Home() {
             className="text-[9px] font-mono text-[#6B6B6B] uppercase tracking-[0.2em]"
             style={{ writingMode: 'vertical-rl' }}
           >
-            Real-Time Web Search
+            Voice-First Mock Interviews
           </span>
           <div className="w-px h-24 bg-gradient-to-t from-transparent to-[#222]" />
         </div>
@@ -97,8 +97,8 @@ export default function Home() {
 
           {/* Subtext */}
           <p className="text-[#8A8A8A] text-base md:text-lg max-w-xl mb-12 leading-relaxed font-light">
-            We search Glassdoor, Reddit, and Blind for questions that made real candidates
-            sweat — then ask them to you, live, in voice.
+            An AI interviewer asks the questions that made real candidates sweat at your
+            target company, out loud, then pushes back on every weak answer.
           </p>
 
           {/* Stats */}
@@ -215,7 +215,7 @@ export default function Home() {
             <span className="group-hover:translate-x-1 transition-transform inline-block">→</span>
           </Link>
           <p className="text-[10px] font-mono text-[#6B6B6B] block uppercase tracking-widest">
-            Powered by OpenRouter LLMs · Browser Speech · Firecrawl Web Search
+            Powered by OpenRouter · Web Speech · Optional Firecrawl web search
           </p>
         </div>
       </section>

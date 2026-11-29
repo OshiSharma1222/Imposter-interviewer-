@@ -4,7 +4,7 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'Imposter Interviewer — Real Questions. Real Pressure.',
   description:
-    'An AI voice interviewer that searches the web for the hardest real questions people have actually been asked — from Glassdoor, Reddit, Blind — then grills you live.',
+    'An AI voice interviewer that asks the hardest real interview questions for your company and role, pushes back on weak answers, and scores you.',
   openGraph: {
     title: 'Imposter Interviewer',
     description: 'Real questions. Real pressure. Real preparation.',
