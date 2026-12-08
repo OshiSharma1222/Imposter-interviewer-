@@ -1,11 +1,20 @@
-const { callOpenRouter, describeSetup } = require('./openrouter');
+const { callOpenRouter, describeSetup, accentNote } = require('./openrouter');
 
-// Audio-capable model used for server-side speech-to-text.
-const DEFAULT_STT_MODEL = 'google/gemini-2.5-flash';
+// Audio-capable models for server-side speech-to-text, tried in order. The
+// "~...-latest" alias follows Google's current Flash model, so it does not get
+// retired the way pinned versions do (google/gemini-2.5-flash was).
+const FALLBACK_STT_MODELS = ['~google/gemini-flash-latest', 'google/gemini-3.5-flash-lite'];
 const PROBE_TTL_MS = 10 * 60 * 1000;
 
+function sttCandidates() {
+  return [...new Set([process.env.OPENROUTER_STT_MODEL, ...FALLBACK_STT_MODELS].filter(Boolean))];
+}
+
+// The model the last successful check used; transcription uses it first.
+let activeModel = null;
+
 function getSttModel() {
-  return process.env.OPENROUTER_STT_MODEL || DEFAULT_STT_MODEL;
+  return activeModel || sttCandidates()[0];
 }
 
 // null = unknown / probing, true = works, false = unavailable (e.g. no credit for audio)
@@ -49,23 +58,29 @@ async function probe() {
     probedAt = Date.now();
     return;
   }
-  try {
-    await callOpenRouter({
-      model: getSttModel(),
-      max_tokens: 5,
-      messages: [{
-        role: 'user',
-        content: [
-          { type: 'text', text: 'Reply with OK.' },
-          { type: 'input_audio', input_audio: { data: silentWavBase64(), format: 'wav' } },
-        ],
-      }],
-    }, { timeout: 30000 });
-    sttAvailable = true;
-    sttReason = '';
-    probedAt = Date.now();
-  } catch (err) {
-    markUnavailable(err);
+  for (const model of sttCandidates()) {
+    try {
+      await callOpenRouter({
+        model,
+        max_tokens: 5,
+        messages: [{
+          role: 'user',
+          content: [
+            { type: 'text', text: 'Reply with OK.' },
+            { type: 'input_audio', input_audio: { data: silentWavBase64(), format: 'wav' } },
+          ],
+        }],
+      }, { timeout: 20000 });
+      activeModel = model;
+      sttAvailable = true;
+      sttReason = '';
+      probedAt = Date.now();
+      break;
+    } catch (err) {
+      markUnavailable(err);
+      console.warn(`[stt] ${model} unavailable: ${sttReason}`);
+      if (err.status === 402 || err.status === 401) break; // credit or key problem: every model fails
+    }
   }
   console.log(`[stt] server transcription ${sttAvailable ? `enabled (${getSttModel()})` : `unavailable: ${sttReason}`}`);
 }
@@ -83,10 +98,21 @@ function sttStatus() {
 }
 
 /**
+ * Like sttStatus, but waits (up to maxWaitMs) for a check still in progress.
+ * Serverless instances start cold, and without waiting the first config request
+ * would always report "unavailable" and send the session to the browser recognizer.
+ */
+async function sttStatusReady(maxWaitMs = 8000) {
+  const pending = ensureProbe();
+  await Promise.race([pending, new Promise((r) => setTimeout(r, maxWaitMs))]);
+  return sttStatus();
+}
+
+/**
  * Transcribes a base64 WAV answer. Context (role, last question) is given to the
  * model so technical terms and names are spelled correctly.
  */
-async function transcribe({ audio, setup, lastQuestion }) {
+async function transcribe({ audio, setup, lastQuestion, accent }) {
   try {
     const data = await callOpenRouter({
       model: getSttModel(),
@@ -95,7 +121,7 @@ async function transcribe({ audio, setup, lastQuestion }) {
       messages: [
         {
           role: 'system',
-          content: `You are a precise speech-to-text engine for a mock job interview (${describeSetup(setup)}).
+          content: `You are a precise speech-to-text engine for a mock job interview (${describeSetup(setup)}).${accentNote(accent)}
 Transcribe the candidate's spoken answer verbatim in English.
 - Spell technical terms, technologies, company names and complexity notation correctly (e.g. "hash set", "O(n log n)", "LRU cache", "Kafka", "Redis", "BFS").
 - Keep the candidate's own words; do not fix their reasoning or add content.
@@ -120,4 +146,4 @@ Transcribe the candidate's spoken answer verbatim in English.
   }
 }
 
-module.exports = { transcribe, sttStatus, ensureProbe };
+module.exports = { transcribe, sttStatus, sttStatusReady, ensureProbe };

@@ -1,6 +1,7 @@
 'use client';
 
-import { previewVoice, useVoices, type VoicePrefs } from '@/lib/voices';
+import { useEffect, useState } from 'react';
+import { ACCENTS, previewVoice, resolveAccent, useVoices, type VoicePrefs } from '@/lib/voices';
 import { Segmented } from './setup-form';
 
 const RATES = [
@@ -14,6 +15,9 @@ const label = 'block text-[10px] font-mono text-[#8A8A8A] uppercase tracking-[0.
 
 export default function VoiceSettings({ value, onChange }: { value: VoicePrefs; onChange: (v: VoicePrefs) => void }) {
   const voices = useVoices();
+  // Read the browser language after mount, so server and client render the same HTML.
+  const [detected, setDetected] = useState('');
+  useEffect(() => setDetected(resolveAccent('')), []);
   if (typeof window !== 'undefined' && !window.speechSynthesis) return null;
 
   return (
@@ -50,6 +54,19 @@ export default function VoiceSettings({ value, onChange }: { value: VoicePrefs; 
           ariaLabel="Interviewer speaking speed"
           size="sm"
         />
+      </div>
+      <div>
+        <span className={label}>Your accent</span>
+        <Segmented
+          options={ACCENTS}
+          value={value.accent}
+          onChange={(a) => onChange({ ...value, accent: a })}
+          ariaLabel="Your accent, used to recognise your speech"
+          size="sm"
+        />
+        {!value.accent && detected && (
+          <p className="mt-2 text-[10px] font-mono text-[#6B6B6B]">Detected from your browser: {detected}</p>
+        )}
       </div>
     </div>
   );

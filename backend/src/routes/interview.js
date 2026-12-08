@@ -1,7 +1,9 @@
 const express = require('express');
 const router = express.Router();
-const { interviewerTurn, debrief, cleanSetup, getModel, isSearchEnabled } = require('../lib/openrouter');
-const { transcribe, sttStatus } = require('../lib/transcribe');
+const {
+  interviewerTurn, debrief, repairTranscript, cleanAccent, cleanSetup, getModel, isSearchEnabled,
+} = require('../lib/openrouter');
+const { transcribe, sttStatusReady } = require('../lib/transcribe');
 
 const MAX_MESSAGES = 40;
 const MAX_CHARS = 4000;
@@ -22,8 +24,8 @@ function sendError(res, err, label) {
   res.status(err.status || 500).json({ error: err.message || `${label} failed.` });
 }
 
-router.get('/api/interview/config', (_req, res) => {
-  const stt = sttStatus();
+router.get('/api/interview/config', async (_req, res) => {
+  const stt = await sttStatusReady();
   res.json({
     model: getModel(),
     searchEnabled: isSearchEnabled(),
@@ -34,16 +36,35 @@ router.get('/api/interview/config', (_req, res) => {
   });
 });
 
+/**
+ * With `repair: true` (the last answer came from the browser's speech
+ * recognizer), fixes misheard words in that answer before the interviewer sees
+ * it. Returns the corrected text, or null when nothing changed.
+ */
+async function repairLastAnswer(history, setup, body) {
+  const last = history[history.length - 1];
+  if (body?.repair !== true || last?.role !== 'user') return null;
+  const question = [...history].reverse().find((m) => m.role === 'assistant')?.content || '';
+  const fixed = await repairTranscript({ text: last.content, setup, lastQuestion: question, accent: cleanAccent(body.accent) });
+  if (fixed === last.content.trim()) return null;
+  history[history.length - 1] = { role: 'user', content: fixed };
+  return fixed;
+}
+
 router.post('/api/interview/chat', async (req, res) => {
   try {
-    const { reply, sources } = await interviewerTurn(cleanHistory(req.body?.messages), cleanSetup(req.body?.setup));
-    res.json({ reply, sources });
+    const history = cleanHistory(req.body?.messages);
+    const setup = cleanSetup(req.body?.setup);
+    const heard = await repairLastAnswer(history, setup, req.body);
+    const { reply, sources } = await interviewerTurn(history, setup);
+    res.json({ reply, sources, heard });
   } catch (err) {
     sendError(res, err, 'chat');
   }
 });
 
-// Server-sent events: {type:"delta",text} ... then {type:"done",reply,sources} or {type:"error",error}
+// Server-sent events: optional {type:"heard",text} (the corrected answer), then
+// {type:"delta",text} ... then {type:"done",reply,sources} or {type:"error",error}
 router.post('/api/interview/chat/stream', async (req, res) => {
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',
@@ -56,9 +77,13 @@ router.post('/api/interview/chat/stream', async (req, res) => {
   res.on('close', () => controller.abort());
 
   try {
+    const history = cleanHistory(req.body?.messages);
+    const setup = cleanSetup(req.body?.setup);
+    const heard = await repairLastAnswer(history, setup, req.body);
+    if (heard) send({ type: 'heard', text: heard });
     const { reply, sources } = await interviewerTurn(
-      cleanHistory(req.body?.messages),
-      cleanSetup(req.body?.setup),
+      history,
+      setup,
       { onDelta: (text) => send({ type: 'delta', text }), signal: controller.signal },
     );
     send({ type: 'done', reply, sources });
@@ -81,6 +106,7 @@ router.post('/api/interview/transcribe', async (req, res) => {
       audio,
       setup: cleanSetup(req.body?.setup),
       lastQuestion: typeof req.body?.lastQuestion === 'string' ? req.body.lastQuestion : '',
+      accent: cleanAccent(req.body?.accent),
     });
     res.json({ text });
   } catch (err) {

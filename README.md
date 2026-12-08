@@ -16,7 +16,7 @@ It combines:
 - If `FIRECRAWL_API_KEY` is set, the model calls a `search_questions` tool that queries Firecrawl across Glassdoor, Reddit, Blind, Quora, etc. Without it, the model uses its own knowledge.
 - Your spoken answer is transcribed in the browser, sent after ~2.5s of silence, and the reply is read aloud.
 - You can also type answers at any time.
-- Answers are recorded in the browser and transcribed by an audio model on OpenRouter (default `google/gemini-2.5-flash`), with the role and the last question as context so technical terms come out right. If the account has no audio credit, it falls back to the browser recognizer automatically.
+- Answers are recorded in the browser and transcribed by an audio model on OpenRouter (default `~google/gemini-flash-latest`, with `google/gemini-3.5-flash-lite` as a backup), with the role, the last question and your accent as context so technical terms come out right. If no audio model is usable, it falls back to the browser recognizer, and the backend fixes misheard words in those transcripts before the interviewer sees them. Pick your accent (US, UK, India, Australia) in the voice settings.
 - End-of-answer detection uses the real mic volume: it waits ~1.8s of silence, longer while the answer is still short or ends on "and", "so", "um". You can switch to "Tap when done" (Space).
 - Before starting you pick company, role, level, interview type and toughness; ending the session produces a scorecard with per-question feedback and a downloadable transcript.
 
@@ -262,7 +262,7 @@ Create root .env (backend reads this path):
 ```env
 OPENROUTER_API_KEY=sk-or-v1-your-key-here
 OPENROUTER_MODEL=openai/gpt-4o-mini   # any OpenRouter model with tool calling
-OPENROUTER_STT_MODEL=google/gemini-2.5-flash  # server speech-to-text, needs >= $0.50 credit
+OPENROUTER_STT_MODEL=~google/gemini-flash-latest  # server speech-to-text, needs >= $0.50 credit
 # STT_PROVIDER=browser               # never send audio to the server
 FIRECRAWL_API_KEY=fc-your-key-here    # optional, enables live web search
 PORT=3001

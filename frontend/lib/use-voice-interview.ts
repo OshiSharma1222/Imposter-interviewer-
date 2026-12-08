@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MicRecorder } from './mic-recorder';
-import { DEFAULT_VOICE_PREFS, pickVoice, type VoicePrefs } from './voices';
+import { DEFAULT_VOICE_PREFS, pickVoice, resolveAccent, type VoicePrefs } from './voices';
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 
 export type Phase = 'idle' | 'thinking' | 'speaking' | 'listening' | 'transcribing';
 export type ChatMessage = { role: 'user' | 'assistant'; content: string };
 export type SendMode = 'auto' | 'manual';
+type AskOptions = { repair?: boolean };
 
 export type InterviewSetup = {
   company: string;
@@ -110,7 +111,7 @@ export function useVoiceInterview({ serverStt, sendMode, voice = DEFAULT_VOICE_P
   const interimRef = useRef('');
   const vadTimer = useRef<ReturnType<typeof setInterval>>();
   const speakTimer = useRef<ReturnType<typeof setTimeout>>();
-  const askRef = useRef<(h: ChatMessage[]) => void>(() => {});
+  const askRef = useRef<(h: ChatMessage[], opts?: AskOptions) => void>(() => {});
   const listenRef = useRef<() => void>(() => {});
   const finishRef = useRef<() => void>(() => {});
 
@@ -145,7 +146,7 @@ export function useVoiceInterview({ serverStt, sendMode, voice = DEFAULT_VOICE_P
     if (!captionsOkRef.current) return;
     const Ctor = getRecognitionCtor();
     const r = new Ctor();
-    r.lang = 'en-US';
+    r.lang = resolveAccent(voiceRef.current.accent);
     r.continuous = true;
     r.interimResults = true;
     r.maxAlternatives = 1;
@@ -280,6 +281,7 @@ export function useVoiceInterview({ serverStt, sendMode, voice = DEFAULT_VOICE_P
     if (!activeRef.current) return;
 
     let text = '';
+    let fromBrowser = false; // browser captions mishear more, so the server repairs them
     // Serverless hosts reject request bodies over 4.5 MB (about 1.5 minutes of audio);
     // longer answers use the browser's own transcript instead.
     const fitsUpload = audio.base64.length < MAX_UPLOAD_B64;
@@ -290,15 +292,18 @@ export function useVoiceInterview({ serverStt, sendMode, voice = DEFAULT_VOICE_P
           audio: audio.base64,
           setup: setupRef.current,
           lastQuestion: last?.content || '',
+          accent: resolveAccent(voiceRef.current.accent),
         });
         text = out.text;
       } catch (err) {
         console.warn('[stt] server transcription failed, using browser captions:', err);
         if ((err as { status?: number }).status === 402) serverSttRef.current = false;
         text = captionText;
+        fromBrowser = true;
       }
     } else {
       text = captionText;
+      fromBrowser = true;
     }
     if (!activeRef.current) return;
 
@@ -313,7 +318,7 @@ export function useVoiceInterview({ serverStt, sendMode, voice = DEFAULT_VOICE_P
 
     setNotice(null);
     setInterim('');
-    askRef.current(pushMessage({ role: 'user', content: text }));
+    askRef.current(pushMessage({ role: 'user', content: text }), { repair: fromBrowser });
   }, [stopCaptions]);
 
   finishRef.current = finishAnswer;
@@ -407,7 +412,7 @@ export function useVoiceInterview({ serverStt, sendMode, voice = DEFAULT_VOICE_P
     speakerRef.current = null;
   };
 
-  const ask = useCallback(async (history: ChatMessage[]) => {
+  const ask = useCallback(async (history: ChatMessage[], opts: AskOptions = {}) => {
     updatePhase('thinking');
     setError(null);
     cancelSpeech();
@@ -433,21 +438,34 @@ export function useVoiceInterview({ serverStt, sendMode, voice = DEFAULT_VOICE_P
       }
     };
 
+    /** Swaps the candidate's last answer for the server's corrected transcript. */
+    const showHeard = (fixed?: string | null) => {
+      if (!fixed) return;
+      const i = messagesRef.current.map((m) => m.role).lastIndexOf('user');
+      if (i < 0) return;
+      messagesRef.current = messagesRef.current.map((m, j) => (j === i ? { role: 'user', content: fixed } : m));
+      setMessages(messagesRef.current);
+    };
+    const body = {
+      messages: history,
+      setup: setupRef.current,
+      repair: Boolean(opts.repair),
+      accent: resolveAccent(voiceRef.current.accent),
+    };
+
     try {
       const res = await fetch(`${API_URL}/api/interview/chat/stream`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: history, setup: setupRef.current }),
+        body: JSON.stringify(body),
         signal: controller.signal,
       });
 
       if (!res.ok || !res.body) {
         // Backend without streaming: fall back to the plain endpoint.
-        const data = await postJson<{ reply: string; sources?: string[] }>('/api/interview/chat', {
-          messages: history,
-          setup: setupRef.current,
-        });
+        const data = await postJson<{ reply: string; sources?: string[]; heard?: string | null }>('/api/interview/chat', body);
         if (!activeRef.current) return;
+        showHeard(data.heard);
         if (data.sources?.length) setSources((s) => Array.from(new Set([...s, ...data.sources!])));
         showText(data.reply);
         speaker.push(data.reply);
@@ -471,7 +489,9 @@ export function useVoiceInterview({ serverStt, sendMode, voice = DEFAULT_VOICE_P
           let evt: { type: string; text?: string; reply?: string; sources?: string[]; error?: string };
           try { evt = JSON.parse(line.slice(5)); } catch (_) { continue; }
           if (!activeRef.current) return;
-          if (evt.type === 'delta' && evt.text) {
+          if (evt.type === 'heard') {
+            showHeard(evt.text);
+          } else if (evt.type === 'delta' && evt.text) {
             text += evt.text;
             showText(text);
             speaker.push(evt.text);

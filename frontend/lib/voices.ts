@@ -2,8 +2,30 @@
 
 import { useEffect, useState } from 'react';
 
-export type VoicePrefs = { voiceName: string; rate: number };
-export const DEFAULT_VOICE_PREFS: VoicePrefs = { voiceName: '', rate: 1.05 };
+/** accent: speech-recognition language for the candidate, '' = detect from the browser. */
+export type VoicePrefs = { voiceName: string; rate: number; accent: string };
+export const DEFAULT_VOICE_PREFS: VoicePrefs = { voiceName: '', rate: 1.05, accent: '' };
+
+export const ACCENTS = [
+  ['', 'Auto'],
+  ['en-US', 'US'],
+  ['en-GB', 'UK'],
+  ['en-IN', 'India'],
+  ['en-AU', 'Australia'],
+] as const;
+
+/** The accent to recognise: the chosen one, else the browser's English locale, else en-US. */
+export function resolveAccent(pref: string): string {
+  const supported: string[] = ACCENTS.map(([v]) => v).filter(Boolean);
+  if (supported.includes(pref)) return pref;
+  if (typeof navigator !== 'undefined') {
+    for (const lang of navigator.languages?.length ? navigator.languages : [navigator.language]) {
+      const hit = supported.find((s) => s.toLowerCase() === String(lang).toLowerCase());
+      if (hit) return hit;
+    }
+  }
+  return 'en-US';
+}
 
 function englishVoices(): SpeechSynthesisVoice[] {
   if (typeof window === 'undefined' || !window.speechSynthesis) return [];
