@@ -37,6 +37,7 @@ const SHORT_ANSWER_MS = 3000;
 const MIN_VOICED_MS = 150;           // ignore clicks and coughs
 const MAX_ANSWER_MS = 180000;
 const NUDGE_AFTER_MS = 20000;
+const MAX_UPLOAD_B64 = 4_200_000;    // keeps /transcribe requests under a 4.5 MB body limit
 
 const TRAILING_WORDS = new Set([
   'um', 'uh', 'umm', 'hmm', 'er', 'so', 'and', 'but', 'because', 'like', 'then', 'or',
@@ -279,7 +280,10 @@ export function useVoiceInterview({ serverStt, sendMode, voice = DEFAULT_VOICE_P
     if (!activeRef.current) return;
 
     let text = '';
-    if (serverSttRef.current && audio.base64 && audio.seconds > 0.4) {
+    // Serverless hosts reject request bodies over 4.5 MB (about 1.5 minutes of audio);
+    // longer answers use the browser's own transcript instead.
+    const fitsUpload = audio.base64.length < MAX_UPLOAD_B64;
+    if (serverSttRef.current && audio.base64 && audio.seconds > 0.4 && fitsUpload) {
       try {
         const last = [...messagesRef.current].reverse().find((m) => m.role === 'assistant');
         const out = await postJson<{ text: string }>('/api/interview/transcribe', {

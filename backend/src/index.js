@@ -55,8 +55,14 @@ if (!process.env.FIRECRAWL_API_KEY || process.env.FIRECRAWL_API_KEY === 'fc-your
   console.warn('[warn] FIRECRAWL_API_KEY is not set: interviewer will use model knowledge instead of live web search');
 }
 
-app.listen(PORT, () => {
-  console.log(`[server] running on http://localhost:${PORT}`);
-  // Check in the background whether server-side speech-to-text is usable.
-  require('./lib/transcribe').ensureProbe();
-});
+// On Vercel the exported app is served as a function; elsewhere, listen as usual.
+// (On Vercel the speech-to-text check runs on the first /api/interview/config call.)
+if (!process.env.VERCEL) {
+  app.listen(PORT, () => {
+    console.log(`[server] running on http://localhost:${PORT}`);
+    // Check in the background whether server-side speech-to-text is usable.
+    require('./lib/transcribe').ensureProbe();
+  });
+}
+
+module.exports = app;
