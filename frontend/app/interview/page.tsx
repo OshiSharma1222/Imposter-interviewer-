@@ -270,6 +270,26 @@ export default function InterviewPage() {
     }
   }, [isConnected, ready, answered, start, stop, setup, loadDebrief, currentRecord]);
 
+  // Save the session after every turn, so a refresh or a closed tab doesn't lose it.
+  // An unfinished session shows up in "Past interviews" and can still be scored.
+  useEffect(() => {
+    if (!isConnected || !answered || (phase !== 'listening' && phase !== 'thinking')) return;
+    setHistory(saveRecord(currentRecord()));
+    // Only on turn boundaries, not on every streamed token.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
+
+  // Leaving the page ends the interview, so ask first once there is something to lose.
+  useEffect(() => {
+    if (!isConnected || !answered) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [isConnected, answered]);
+
   // Space finishes the current spoken answer (unless typing in a field).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

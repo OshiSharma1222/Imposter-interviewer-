@@ -166,10 +166,10 @@ graph TD
 
 ### Backend
 - Global middleware:
-  - CORS enabled.
+  - CORS: any origin by default, or the `CORS_ORIGINS` allow-list.
   - JSON and URL-encoded body parsing.
   - String-body JSON fallback parser (robust against webhook payload variations).
-  - Rate limiter: 30 requests/minute.
+  - Rate limiter: 30 requests/minute per client IP (`RATE_LIMIT_PER_MIN`). `TRUST_PROXY` (default 1) makes the IP come from the hosting proxy's `X-Forwarded-For`, so users behind Railway are limited separately.
 - Endpoints:
   - GET /api/interview/config (model name, whether search is enabled)
   - POST /api/interview/chat (body: `{ messages: [{ role, content }] }`, returns `{ reply, sources }`)
@@ -179,7 +179,6 @@ graph TD
   - POST /search-questions
   - POST /search-followup
   - GET /health
-  - ALL /debug
 - Search strategy:
   - Executes multi-platform targeted queries.
   - Collects markdown/description snippets.
@@ -267,6 +266,9 @@ OPENROUTER_STT_MODEL=google/gemini-2.5-flash  # server speech-to-text, needs >= 
 # STT_PROVIDER=browser               # never send audio to the server
 FIRECRAWL_API_KEY=fc-your-key-here    # optional, enables live web search
 PORT=3001
+# CORS_ORIGINS=https://your-app.vercel.app   # production allow-list
+# TRUST_PROXY=1                               # proxy hops in front of the backend
+# RATE_LIMIT_PER_MIN=30
 ```
 
 Create frontend/.env.local:
@@ -339,7 +341,7 @@ railway.json uses NIXPACKS and starts with npm start.
 
 ## Security & Ops Suggestions
 
-- Add stricter CORS allow-list in production.
+- Set `CORS_ORIGINS` to the frontend's URL in production.
 - Add per-session rate limits on /api/interview/chat before deploying publicly, since it spends OpenRouter credits.
 - Add structured logging and request IDs for easier tracing.
 - Consider caching search results by company/role to reduce Firecrawl quota usage.

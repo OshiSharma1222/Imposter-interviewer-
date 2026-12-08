@@ -9,7 +9,18 @@ const interviewRoutes = require('./routes/interview');
 const app = express();
 const PORT = process.env.PORT || 3001;
 
-app.use(cors());
+// Behind a hosting proxy (Railway, Render, etc.) every request arrives from the
+// proxy's address; without this the rate limiter treats all users as one client.
+// TRUST_PROXY is the number of proxy hops in front of the app (0 to disable).
+app.set('trust proxy', Number(process.env.TRUST_PROXY ?? 1));
+
+// CORS_ORIGINS: comma-separated allow-list, e.g. https://your-app.vercel.app.
+// Unset means any origin (fine for local development).
+const allowedOrigins = (process.env.CORS_ORIGINS || '')
+  .split(',')
+  .map((o) => o.trim().replace(/\/$/, ''))
+  .filter(Boolean);
+app.use(cors(allowedOrigins.length ? { origin: allowedOrigins } : undefined));
 // Large limit so recorded answers (base64 WAV) fit.
 app.use(express.json({ type: '*/*', limit: '12mb' }));
 app.use(express.urlencoded({ extended: true }));
@@ -22,24 +33,19 @@ app.use((req, _res, next) => {
   next();
 });
 
-const limiter = rateLimit({ windowMs: 60 * 1000, max: 30 });
+const limiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: Number(process.env.RATE_LIMIT_PER_MIN) || 30,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many requests. Wait a minute and try again.' },
+});
 app.use(limiter);
 
 app.use('/', searchRoutes);
 app.use('/', interviewRoutes);
 
 app.get('/health', (_, res) => res.json({ status: 'ok', timestamp: new Date().toISOString() }));
-
-// Debug: echo back exactly what ElevenLabs sends
-app.all('/debug', (req, res) => {
-  res.json({
-    method: req.method,
-    headers: req.headers,
-    body: req.body,
-    query: req.query,
-    rawBody: typeof req.body === 'string' ? req.body : null,
-  });
-});
 
 if (!process.env.OPENROUTER_API_KEY) {
   console.warn('[warn] OPENROUTER_API_KEY is not set: the interviewer cannot respond');

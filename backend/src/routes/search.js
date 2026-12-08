@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { searchQuestions, searchFollowup } = require('../lib/firecrawl');
 
-// ElevenLabs may nest params under different keys — extract them robustly
+// Callers may nest params under different keys, so extract them robustly
 function extractParams(req) {
   const body = req.body || {};
   // Try top-level, then common nested wrappers
@@ -12,9 +12,6 @@ function extractParams(req) {
 }
 
 router.post('/search-questions', async (req, res) => {
-  console.log('[search-questions] raw body:', JSON.stringify(req.body));
-  console.log('[search-questions] content-type:', req.headers['content-type']);
-
   const params = extractParams(req);
   const { interview_type = '', company = '', role = '', difficulty = 'hardest' } = params;
 
@@ -59,9 +56,6 @@ router.post('/search-questions', async (req, res) => {
 });
 
 router.post('/search-followup', async (req, res) => {
-  console.log('[search-followup] raw body:', JSON.stringify(req.body));
-  console.log('[search-followup] content-type:', req.headers['content-type']);
-
   const params = extractParams(req);
   const { topic = '', user_answer_summary = '' } = params;
 

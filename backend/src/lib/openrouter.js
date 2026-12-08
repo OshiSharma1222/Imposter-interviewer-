@@ -260,6 +260,9 @@ async function interviewerTurn(history, setup, { onDelta, signal } = {}) {
     if (!msg) throw Object.assign(new Error('Empty response from OpenRouter'), { status: 502 });
 
     if (msg.tool_calls?.length && allowTools) {
+      // Text streamed before a tool call ("Let me look that up.") is already on the
+      // client; a space keeps it from running into the next round's first word.
+      if (onDelta && msg.content?.trim()) onDelta(' ');
       messages.push({ role: 'assistant', content: msg.content || '', tool_calls: msg.tool_calls });
       for (const call of msg.tool_calls) {
         const result = await runTool(call.function?.name, call.function?.arguments, sources);
@@ -299,13 +302,21 @@ function strList(v, max = 5) {
 async function debrief(history, setup) {
   // Pair each candidate answer with the interviewer turn it responds to, so the
   // reviewer never grades a question that was asked but not answered.
-  const pairs = [];
+  // Consecutive candidate turns (a retry after a failed request, or an answer sent
+  // in two parts) are one answer to the same question.
+  const turns = [];
   history.forEach((m, i) => {
     if (m.role !== 'user') return;
     const prev = history[i - 1];
-    pairs.push(`Q${pairs.length + 1} (interviewer): ${prev?.role === 'assistant' ? prev.content : '(no question)'}\nA${pairs.length + 1} (candidate): ${m.content}`);
+    if (prev?.role === 'user' && turns.length) {
+      turns[turns.length - 1].answer += ` ${m.content}`;
+    } else {
+      turns.push({ question: prev?.role === 'assistant' ? prev.content : '(no question)', answer: m.content });
+    }
   });
-  const transcript = pairs.join('\n\n');
+  const transcript = turns
+    .map((t, i) => `Q${i + 1} (interviewer): ${t.question}\nA${i + 1} (candidate): ${t.answer}`)
+    .join('\n\n');
 
   const data = await callOpenRouter({
     model: getModel(),
